@@ -103,8 +103,6 @@ int main() {
         for(int i=0;i<len;i++){
             response[offset++]=buffer[start+i];
         }
-
-        response[offset++] = 0x00;        // Null terminator
         response[offset++] = 0x00; response[offset++] = 0x01; // Type A
         response[offset++] = 0x00; response[offset++] = 0x01; // Class IN
 
