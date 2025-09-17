@@ -65,7 +65,7 @@ int main() {
         unsigned char qr     = (buffer[2] & 0x80) >> 7;              // QR bit
         unsigned char opcode = (buffer[2] & 0x78) >> 3;              // OPCODE (4 bits)
         unsigned char rd     = buffer[2] & 0x01;                     // Recursion Desired
-        unsigned char qdcount = (buffer[4]<<8)|buffer[5];
+        unsigned short qdcount = (buffer[4]<<8)|buffer[5];
         // ------------------------
         // Header section (12 bytes)
         // ------------------------
