@@ -101,6 +101,7 @@ int main() {
         response[offset++]=label2[i];
        }
        response[offset++]=0x00;
+       
        response[offset++]=0x00;
        response[offset++]=0x01;
        response[offset++]=0x00;
