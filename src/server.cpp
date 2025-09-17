@@ -106,13 +106,13 @@ int main() {
        response[offset++]=0x00;
        response[offset++]=0x01;
 
-       response[offset++]=0x03;
-       response[offset++]=0xc0;
        response[offset++]=0x00;
        response[offset++]=0x00;
-
+       response[offset++]=0x00;
        response[offset++]=0x04;
+
        response[offset++]=0x00;
+       response[offset++]=0x04;
 
        response[offset++]=0x08;
        response[offset++]=0x08;
