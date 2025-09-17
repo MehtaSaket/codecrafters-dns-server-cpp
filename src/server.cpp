@@ -73,12 +73,12 @@ int main() {
        response[offset++]=0x00;
        response[offset++]=0x00;
        response[offset++]=0x00;
-       string label1 = "codecrafters";
+       std::string label1 = "codecrafters";
        response[offset++]=label1.size();
        for(int i=0;i<label1.size();i++){
         response[offset++]= label1[i];
        }
-       string label2 = "io";
+       std::string label2 = "io";
        response[offset++]=label2.size();
        for(int i=0;i<label2.size();i++){
         response[offset++]=label2[i];
