@@ -100,11 +100,9 @@ int main() {
         // ------------------------
         // Answer section
         // ------------------------
-        response[offset++] = label1.size();
-        for (char c : label1) response[offset++] = c;
-
-        response[offset++] = label2.size();
-        for (char c : label2) response[offset++] = c;
+        for(int i=0;i<len;i++){
+            response[offset++]=buffer[start+i];
+        }
 
         response[offset++] = 0x00;        // Null terminator
         response[offset++] = 0x00; response[offset++] = 0x01; // Type A
