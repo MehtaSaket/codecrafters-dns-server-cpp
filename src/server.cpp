@@ -60,19 +60,19 @@ int main() {
 
        //Header Section 
        unsigned char response[512];
-       response[0]=0x04;
-       response[1]=0xD2;
-       response[2]=0x80;
-       response[3]=0x00;
-       response[4]=0x00;
-       response[5]=0x01;  
-       response[6]=0x00;
-       response[7]=0x00;
-       response[8]=0x00;
-       response[9]=0x00;
-       response[10]=0x00;
-       response[11]=0x00;
-       int offset = 12;
+       int offset=0;
+       response[offset++]=0x04;
+       response[offset++]=0xD2;
+       response[offset++]=0x80;
+       response[offset++]=0x00;
+       response[offset++]=0x00;
+       response[offset++]=0x01;  
+       response[offset++]=0x00;
+       response[offset++]=0x00;
+       response[offset++]=0x00;
+       response[offset++]=0x00;
+       response[offset++]=0x00;
+       response[offset++]=0x00;
        string label1 = "codecrafters";
        response[offset++]=label1.size();
        for(int i=0;i<label1.size();i++){
