@@ -1,9 +1,9 @@
 #include <iostream>
 #include <vector>
+#include <cstring>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <unistd.h>
-#include <cstring>
 
 int main() {
     std::cout << std::unitbuf;
@@ -13,25 +13,18 @@ int main() {
     int udpSocket;
     struct sockaddr_in clientAddress;
 
-    // Create UDP socket
     udpSocket = socket(AF_INET, SOCK_DGRAM, 0);
-    if (udpSocket == -1) {
-        std::cerr << "Socket creation failed: " << strerror(errno) << std::endl;
-        return 1;
-    }
+    if (udpSocket == -1) { perror("Socket creation failed"); return 1; }
 
-    // Allow port reuse
     int reuse = 1;
     if (setsockopt(udpSocket, SOL_SOCKET, SO_REUSEPORT, &reuse, sizeof(reuse)) < 0) {
-        std::cerr << "SO_REUSEPORT failed: " << strerror(errno) << std::endl;
-        return 1;
+        perror("SO_REUSEPORT failed"); return 1;
     }
 
-    // Bind to port 2053
-    sockaddr_in serv_addr = {.sin_family = AF_INET, .sin_port = htons(2053), .sin_addr = {htonl(INADDR_ANY)}};
+    sockaddr_in serv_addr = { .sin_family = AF_INET, .sin_port = htons(2053),
+                              .sin_addr = { htonl(INADDR_ANY) } };
     if (bind(udpSocket, reinterpret_cast<struct sockaddr*>(&serv_addr), sizeof(serv_addr)) != 0) {
-        std::cerr << "Bind failed: " << strerror(errno) << std::endl;
-        return 1;
+        perror("Bind failed"); return 1;
     }
 
     char buffer[512];
@@ -40,12 +33,7 @@ int main() {
     while (true) {
         int bytesRead = recvfrom(udpSocket, buffer, sizeof(buffer), 0,
                                  reinterpret_cast<struct sockaddr*>(&clientAddress), &clientAddrLen);
-        if (bytesRead == -1) {
-            perror("Error receiving data");
-            break;
-        }
-
-        buffer[bytesRead] = '\0';
+        if (bytesRead == -1) { perror("recvfrom failed"); break; }
 
         unsigned char response[512];
         int offset = 0;
@@ -53,76 +41,55 @@ int main() {
         // ------------------------
         // Parse DNS header
         // ------------------------
-        unsigned short queryID = (buffer[0] << 8) | buffer[1];
-        unsigned char opcode = (buffer[2] & 0x78) >> 3;
-        unsigned char rd = buffer[2] & 0x01;
         unsigned short qdcount = (buffer[4] << 8) | buffer[5];
 
-        // ------------------------
-        // Construct DNS response header
-        // ------------------------
-        response[offset++] = buffer[0]; // ID high
-        response[offset++] = buffer[1]; // ID low
-        response[offset++] = 0x80 | (opcode << 3); // QR=1, copy OPCODE
-        if (rd) response[offset-1] |= 0x01;        // RD flag
-        response[offset++] = (opcode != 0) ? 0x04 : 0x00; // RCODE
-        response[offset++] = buffer[4]; response[offset++] = buffer[5]; // QDCOUNT
-        response[offset++] = 0x00; response[offset++] = 0x00;           // ANCOUNT placeholder
-        response[offset++] = 0x00; response[offset++] = 0x00;           // NSCOUNT
-        response[offset++] = 0x00; response[offset++] = 0x00;           // ARCOUNT
+        // Copy ID and set flags: QR=1, copy OPCODE, copy RD
+        response[offset++] = buffer[0];
+        response[offset++] = buffer[1];
+        response[offset++] = 0x80 | (buffer[2] & 0x78); // QR=1 + OPCODE
+        if (buffer[2] & 0x01) response[offset-1] |= 0x01; // RD
+        response[offset++] = 0x00; // RA=0, Z=0, RCODE=0
 
-        int ancountOffset = 6; // will update after parsing questions
+        // Copy QDCOUNT, ANCOUNT (set to number of questions), NSCOUNT, ARCOUNT
+        response[offset++] = buffer[4];
+        response[offset++] = buffer[5]; // QDCOUNT
+        response[offset++] = 0x00;
+        response[offset++] = qdcount;   // ANCOUNT = number of questions
+        response[offset++] = 0x00; response[offset++] = 0x00; // NSCOUNT
+        response[offset++] = 0x00; response[offset++] = 0x00; // ARCOUNT
 
         // ------------------------
-        // Parse questions
+        // Parse all questions
         // ------------------------
         std::vector<std::pair<int,int>> questionRanges;
         int qoffset = 12;
-
-        for (int q = 0; q < qdcount; q++) {
+        for (int i = 0; i < qdcount; i++) {
             int start = qoffset;
-            while (true) {
-                if (buffer[qoffset] == 0x00) {
-                    qoffset++; // null terminator
-                    break;
-                }
-                if ((buffer[qoffset] & 0xC0) == 0xC0) {
-                    qoffset += 2; // pointer
-                    break;
-                }
+            while (buffer[qoffset] != 0x00) {
+                if ((buffer[qoffset] & 0xC0) == 0xC0) { qoffset += 2; break; }
                 qoffset++;
             }
+            if (buffer[qoffset] == 0x00) qoffset++; // null terminator
             qoffset += 4; // TYPE + CLASS
             questionRanges.push_back({start, qoffset});
         }
 
         // ------------------------
-        // Copy questions to response (uncompressed)
+        // Copy all questions first
         // ------------------------
-        for (auto& qrange : questionRanges) {
-            int start = qrange.first;
-            int end = qrange.second;
-            int nameEnd = start;
-            while (buffer[nameEnd] != 0x00) nameEnd++;
-
-            // Copy domain name
-            for (int i = start; i <= nameEnd; i++) response[offset++] = buffer[i];
-
-            // Copy TYPE + CLASS
-            for (int i = nameEnd+1; i < end; i++) response[offset++] = buffer[i];
+        for (auto &qrange : questionRanges) {
+            for (int i = qrange.first; i < qrange.second; i++) {
+                response[offset++] = buffer[i];
+            }
         }
 
         // ------------------------
-        // Add answer section (A record for each question)
+        // Then add all answers
         // ------------------------
-        unsigned short ancount = questionRanges.size();
-        response[ancountOffset] = (ancount >> 8) & 0xFF;
-        response[ancountOffset + 1] = ancount & 0xFF;
-
-        for (auto& qrange : questionRanges) {
+        for (auto &qrange : questionRanges) {
             int start = qrange.first;
             int nameEnd = start;
-            while(buffer[nameEnd] != 0x00) nameEnd++;
+            while (buffer[nameEnd] != 0x00) nameEnd++;
 
             // Copy domain name
             for (int i = start; i <= nameEnd; i++) response[offset++] = buffer[i];
@@ -133,7 +100,7 @@ int main() {
             // CLASS IN
             response[offset++] = 0x00; response[offset++] = 0x01;
 
-            // TTL 60 seconds
+            // TTL = 60 seconds
             response[offset++] = 0x00; response[offset++] = 0x00;
             response[offset++] = 0x00; response[offset++] = 0x3C;
 
