@@ -57,10 +57,10 @@ int main() {
 
        buffer[bytesRead] = '\0';
        std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
-
-       //Header Section 
+ 
        unsigned char response[512];
        int offset=0;
+       //Header Section
        response[offset++]=0x04;
        response[offset++]=0xD2;
        response[offset++]=0x80;
@@ -73,6 +73,7 @@ int main() {
        response[offset++]=0x00;
        response[offset++]=0x00;
        response[offset++]=0x00;
+       //questtion section
        std::string label1 = "codecrafters";
        response[offset++]=label1.size();
        for(int i=0;i<label1.size();i++){
@@ -88,6 +89,36 @@ int main() {
        response[offset++]=0x01;
        response[offset++]=0x00;
        response[offset++]=0x01;
+       //answer section
+       std::string label1 = "codecrafters";
+       response[offset++]=label1.size();
+       for(int i=0;i<label1.size();i++){
+        response[offset++]= label1[i];
+       }
+       std::string label2 = "io";
+       response[offset++]=label2.size();
+       for(int i=0;i<label2.size();i++){
+        response[offset++]=label2[i];
+       }
+       response[offset++]=0x00;
+       response[offset++]=0x00;
+       response[offset++]=0x01;
+       response[offset++]=0x00;
+       response[offset++]=0x01;
+
+       response[offset++]=0x03;
+       response[offset++]=0xc0;
+       response[offset++]=0x00;
+       response[offset++]=0x00;
+
+       response[offset++]=0x04;
+       response[offset++]=0x00;
+
+       response[offset++]=0x08;
+       response[offset++]=0x08;
+       response[offset++]=0x08;
+       response[offset++]=0x08;
+
        // Create an empty response
       // char response[1] = { '\0' };
 
