@@ -92,7 +92,7 @@ int main() {
       // char response[1] = { '\0' };
 
        // Send response
-       if (sendto(udpSocket, response, offset, 0, reinterpret_cast<struct sockaddr*>(&clientAddress), sizeof(clientAddress)) == -1) {
+       if (sendto(udpSocket, response, offset-1, 0, reinterpret_cast<struct sockaddr*>(&clientAddress), sizeof(clientAddress)) == -1) {
            perror("Failed to send response");
        }
    }
