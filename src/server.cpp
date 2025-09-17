@@ -90,18 +90,16 @@ int main() {
        response[offset++]=0x00;
        response[offset++]=0x01;
        //answer section
-       std::string label1 = "codecrafters";
        response[offset++]=label1.size();
        for(int i=0;i<label1.size();i++){
         response[offset++]= label1[i];
        }
-       std::string label2 = "io";
        response[offset++]=label2.size();
        for(int i=0;i<label2.size();i++){
         response[offset++]=label2[i];
        }
        response[offset++]=0x00;
-       
+
        response[offset++]=0x00;
        response[offset++]=0x01;
        response[offset++]=0x00;
