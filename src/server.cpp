@@ -3,103 +3,69 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <unistd.h>
-#include <string>
-#include <bitset>
 #include <arpa/inet.h>
-#include "dns_message.hpp"
+#include <bits/stdc++.h>
 
-enum FLAGS {
-    QR_FLAG = (1 << 15),
-    OPCODE_FLAG = (15 << 11),
-    RCODE_FLAG = (4),
-    RD_FLAG = (1 << 8),
-};
+std::vector<unsigned char> parse_qname(const unsigned char *buffer, int &offset)
+{
+    std::vector<unsigned char> qname;
+    int jumped = -1;
+    int pos = offset;
 
-DNS_Message create_response(uint8_t buffer[]) {
-    uint16_t header_ID = uint16_t ((buffer[0] << 8) | buffer[1]);
-    uint16_t request_flags = uint16_t ((buffer[2] << 8) | buffer[3]);
-    uint16_t opcode = (request_flags << 1) >> 12;
-    uint16_t response_flag = QR_FLAG | (opcode << 11);
-    
-    if(request_flags & RD_FLAG) {
-        response_flag |= RD_FLAG;
-    }   
-    if(opcode != 0) {
-        response_flag = response_flag | RCODE_FLAG;
+    while (true)
+    {
+        unsigned char len = buffer[pos];
+        if ((len & 0xC0) == 0xC0)
+        {
+            // pointer
+            uint16_t pointer;
+            std::memcpy(&pointer, buffer + pos, 2);
+            pointer = ntohs(pointer);
+            pointer &= 0x3FFF;
+
+            if (jumped == -1)
+                offset = pos + 2;
+            pos = pointer;
+        }
+        else if (len == 0)
+        {
+            qname.push_back(0);
+            if (jumped == -1)
+                offset = pos + 1;
+            break;
+        }
+        else
+        {
+            qname.push_back(len);
+            pos++;
+            for (int i = 0; i < len; i++)
+            {
+                qname.push_back(buffer[pos]);
+                pos++;
+            }
+        }
     }
-
-    DNS_Message dns_message;
-    dns_message.header.ID = header_ID;
-    dns_message.header.FLAGS = response_flag;
-    dns_message.header.QDCOUNT = uint16_t ((buffer[4] << 8) | buffer[5]);
-    dns_message.header.ANCOUNT = dns_message.header.QDCOUNT;
-    dns_message.header.NSCOUNT = 0;
-    dns_message.header.ARCOUNT = 0;
-
-    for(int i = 0; i < dns_message.header.QDCOUNT; i++) {
-        DNS_Message_Question* question = new DNS_Message_Question();
-        question -> CLASS = 1;
-        question -> TYPE = 1;
-        dns_message.questions.push_back(*question);
-    }
-
-    for(int i = 0; i < dns_message.header.ANCOUNT; i++) {
-        DNS_Message_Answer* answer = new DNS_Message_Answer();
-        answer -> CLASS = 1;
-        answer -> TYPE = 1;
-        answer -> TTL = 60;
-        answer -> RDLENGTH = 4;
-        answer -> RDATA = 0x08080808;
-        dns_message.answers.push_back(*answer);
-    }
-
-    return dns_message;
+    return qname;
 }
+int main(int argc, char *argv[])
+{
 
-void query_resolver(int resolver_socket, sockaddr_in resolver_addr, DNS_Message& response, int question_index) {
-    DNS_Message_Header query_header = response.header;
-    query_header.ANCOUNT = 0;
-    query_header.QDCOUNT = htons(1);
-    query_header.FLAGS = htons(ntohs(query_header.FLAGS) & (~QR_FLAG));
-
-    // Calculate response size
-    int response_size = sizeof(query_header);
-    response_size += sizeof(response.questions[question_index]);
-    response_size += response.labels[question_index].size();
-
-    // Create and populate the buffer 
-    uint8_t responseBuffer[response_size];
-    std::copy((const char*) &query_header, (const char*) &query_header + sizeof(response.header), responseBuffer);
-    size_t curr_index = sizeof(query_header);
-    std::copy(response.labels[question_index].begin(), response.labels[question_index].end(), responseBuffer + curr_index);
-    curr_index += response.labels[question_index].size();
-    std::copy((const char*) &response.questions[question_index], (const char*) &response.questions[question_index] + sizeof(response.questions[question_index]), responseBuffer + curr_index);
-    curr_index += sizeof(response.questions[question_index]);
-
-    // Send response
-    if (sendto(resolver_socket, &responseBuffer, sizeof(responseBuffer), 0, reinterpret_cast<struct sockaddr*>(&resolver_addr), sizeof(resolver_addr)) == -1) {
-        perror("Failed to send response");
+    if (argc != 3 || std::string(argv[1]) != "--resolver")
+    {
+        std::cerr << "Usage: ./your_server --resolver <ip>:<port>\n";
+        return 1;
     }
 
-    int bytesRead;
-    uint8_t buffer[512];
-    socklen_t resolver_addrLen = sizeof(resolver_addr);
-    
-    // Receive data
-    bytesRead = recvfrom(resolver_socket, buffer, sizeof(buffer), 0, reinterpret_cast<struct sockaddr*>(&resolver_addr), &resolver_addrLen);
-    if (bytesRead == -1) {
-        perror("Error receiving data");
+    std::string resolver_addr(argv[2]);
+    auto pos = resolver_addr.find(':');
+    if (pos == std::string::npos)
+    {
+        std::cerr << "Resolver must be in format <ip>:<port>\n";
+        return 1;
     }
+    std::string resolver_ip = resolver_addr.substr(0, pos);
+    uint16_t resolver_port = std::stoi(resolver_addr.substr(pos + 1));
 
-    if (buffer[curr_index + response.labels[question_index].size()] == 0 && 
-    buffer[curr_index + response.labels[question_index].size() + 1] == 1 &&
-    buffer[curr_index + response.labels[question_index].size() + 2] == 0 &&
-    buffer[curr_index + response.labels[question_index].size() + 3] == 1) {
-        std::memcpy(&response.answers[question_index], buffer + curr_index + response.labels[question_index].size(), sizeof(response.answers[question_index]));
-    }
-}
-
-int main(int argc, char** argv) {
     // Flush after every std::cout / std::cerr
     std::cout << std::unitbuf;
     std::cerr << std::unitbuf;
@@ -107,154 +73,252 @@ int main(int argc, char** argv) {
     // Disable output buffering
     setbuf(stdout, NULL);
 
-    std::string resolver, resolver_ip, resolver_port;
-    for (int i = 1; i < argc; i++) {
-        if(i + 1 != argc) {
-            if(strcmp(argv[i], "--resolver") == 0) {
-                resolver = argv[i + 1];
-                resolver_ip = resolver.substr(0, resolver.find(':'));
-                resolver_port = resolver.substr(resolver.find(':') + 1);
-                break;
-            }
-        }
-    }
+    // You can use print statements as follows for debugging, they'll be visible when running tests.
+    std::cout << "Logs from your program will appear here!" << std::endl;
 
+    // Uncomment this block to pass the first stage
     int udpSocket;
     struct sockaddr_in clientAddress;
 
     udpSocket = socket(AF_INET, SOCK_DGRAM, 0);
-    if (udpSocket == -1) {
+    if (udpSocket == -1)
+    {
         std::cerr << "Socket creation failed: " << strerror(errno) << "..." << std::endl;
         return 1;
     }
 
-    // Ensures that 'Address already in use' errors are not encountered during testing
+    // Since the tester restarts your program quite often, setting REUSE_PORT
+    // ensures that we don't run into 'Address already in use' errors
     int reuse = 1;
-    if (setsockopt(udpSocket, SOL_SOCKET, SO_REUSEPORT, &reuse, sizeof(reuse)) < 0) {
+    if (setsockopt(udpSocket, SOL_SOCKET, SO_REUSEPORT, &reuse, sizeof(reuse)) < 0)
+    {
         std::cerr << "SO_REUSEPORT failed: " << strerror(errno) << std::endl;
         return 1;
     }
 
-    sockaddr_in serv_addr = { .sin_family = AF_INET,
-                                .sin_port = htons(2053),
-                                .sin_addr = { htonl(INADDR_ANY) },
-                            };
+    sockaddr_in serv_addr = {
+        .sin_family = AF_INET,
+        .sin_port = htons(2053),
+        .sin_addr = {htonl(INADDR_ANY)},
+    };
 
-    if (bind(udpSocket, reinterpret_cast<struct sockaddr*>(&serv_addr), sizeof(serv_addr)) != 0) {
+    if (bind(udpSocket, reinterpret_cast<struct sockaddr *>(&serv_addr), sizeof(serv_addr)) != 0)
+    {
         std::cerr << "Bind failed: " << strerror(errno) << std::endl;
         return 1;
     }
 
-    sockaddr_in resolver_addr;
-    int resolver_socket;
-    if(resolver_ip.size() > 0) {
-        resolver_socket = socket(AF_INET, SOCK_DGRAM, 0);
-        if (resolver_socket == -1) {
-            std::cerr << "Socket creation failed: " << strerror(errno) << "..." << std::endl;
-            return 1;
-        }
-
-        resolver_addr = { 
-            .sin_family = AF_INET,
-            .sin_port = htons(std::stoi(resolver_port)),
-        };
-        if (inet_pton(AF_INET, resolver_ip.c_str(), &resolver_addr.sin_addr) <= 0) {
-            std::cerr << "Invalid resolver IP address" << std::endl;
-        }
+    int forwardSocket = socket(AF_INET, SOCK_DGRAM, 0);
+    if (forwardSocket == -1)
+    {
+        perror("Forward socket creation failed");
+        return 1;
     }
 
+    sockaddr_in resolver;
+    resolver.sin_family = AF_INET;
+    resolver.sin_port = htons(resolver_port);
+    inet_pton(AF_INET, resolver_ip.c_str(), &resolver.sin_addr);
+
     int bytesRead;
-    uint8_t buffer[512];
+    char buffer[512];
     socklen_t clientAddrLen = sizeof(clientAddress);
 
-    while (true) {
+    while (true)
+    {
         // Receive data
-        bytesRead = recvfrom(udpSocket, buffer, sizeof(buffer), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), &clientAddrLen);
-        if (bytesRead == -1) {
+        bytesRead = recvfrom(udpSocket, buffer, sizeof(buffer), 0, reinterpret_cast<struct sockaddr *>(&clientAddress), &clientAddrLen);
+        if (bytesRead == -1)
+        {
             perror("Error receiving data");
             break;
         }
 
-        buffer[bytesRead] = '\0';
+        // buffer[bytesRead] = '\0';
         std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
 
-        // Create the response
-        DNS_Message response = create_response(buffer);
-        int question_number = response.header.QDCOUNT;
-        response.to_network_order();
-        int index{12};
-        for(int i = 0; i < question_number; i++) {
-            std::vector<uint8_t>* label = new std::vector<uint8_t>;
+        // Parse Header
+        //  Extract ID
+        uint16_t req_id;
+        std::memcpy(&req_id, buffer, 2);
+        req_id = ntohs(req_id);
 
-            while(buffer[index] != '\x00') {
-                uint8_t first_two_bits = buffer[index] >> 6;
-                uint16_t address = index;
-                if(first_two_bits == 0b00000011) {
-                    while(first_two_bits == 0b00000011) {
-                        address = (buffer[address] << 8 | buffer[address + 1]) << 2;
-                        address = address >> 2;
-                        first_two_bits = buffer[address] >> 6;
-                    }
+        // Extract flags
+        uint16_t req_flags;
+        std::memcpy(&req_flags, buffer + 2, 2);
+        req_flags = ntohs(req_flags);
 
-                    while(buffer[address] != '\x00') {
-                        label -> push_back(buffer[address++]);
-                    }
-                    index++;
-                    break;
-                }
-                else {
-                    label -> push_back(buffer[index++]);
-                }
+        // Parsing
+        uint16_t opcode = (req_flags >> 11) & 0xF;
+        uint16_t rd = (req_flags >> 8) & 0x1;
+
+        // Building response flags
+        uint16_t qr = 1 << 15; // QR = 1 (response)
+        uint16_t aa = 0 << 10; // AA = 0
+        uint16_t tc = 0 << 9;  // TC = 0
+        uint16_t ra = 0 << 7;  // RA = 0
+        uint16_t z = 0 << 4;   // Z = 0
+
+        // RCODE depends on OPCODE
+        uint16_t rcode = (opcode == 0) ? 0 : 4;
+
+        // Put it together
+        uint16_t resp_flags = qr | (opcode << 11) | (rd << 8) | ra | rcode;
+        resp_flags = htons(resp_flags);
+
+        //---Parse qd Count---
+        uint16_t qdcount;
+        std::memcpy(&qdcount, buffer + 4, 2);
+        qdcount = ntohs(qdcount);
+
+        int q_offset = 12;
+        std::vector<std::vector<unsigned char>> questions;
+        std::vector<uint16_t> qtypes, qclasses;
+
+        for (int i = 0; i < qdcount; i++)
+        {
+            std::vector<unsigned char> qname = parse_qname((unsigned char *)buffer, q_offset);
+            questions.push_back(qname);
+
+            uint16_t qtype;
+            std::memcpy(&qtype, buffer + q_offset, 2);
+            qtype = ntohs(qtype);
+            q_offset += 2;
+            qtypes.push_back(qtype);
+
+            uint16_t qclass;
+            std::memcpy(&qclass, buffer + q_offset, 2);
+            qclass = ntohs(qclass);
+            q_offset += 2;
+            qclasses.push_back(qclass);
+        }
+
+        // Create an empty response
+        // we need to make a dns header
+        std::vector<std::vector<unsigned char>> answers;
+        for (int i = 0; i < qdcount; i++)
+        {
+            unsigned char fwdPacket[512];
+            int fwdOffset = 0;
+
+            // Copy header
+            uint16_t id_net = htons(req_id);
+            std::memcpy(fwdPacket + fwdOffset, &id_net, 2);
+            fwdOffset += 2;
+
+            uint16_t flags_net = htons(0x0100); // standard query
+            std::memcpy(fwdPacket + fwdOffset, &flags_net, 2);
+            fwdOffset += 2;
+
+            uint16_t qdcount_net = htons(1); // one question at a time
+            std::memcpy(fwdPacket + fwdOffset, &qdcount_net, 2);
+            fwdOffset += 2;
+
+            uint16_t zeros = 0;
+            std::memcpy(fwdPacket + fwdOffset, &zeros, 2); // ANCOUNT
+            fwdOffset += 2;
+            std::memcpy(fwdPacket + fwdOffset, &zeros, 2); // NSCOUNT
+            fwdOffset += 2;
+            std::memcpy(fwdPacket + fwdOffset, &zeros, 2); // ARCOUNT
+            fwdOffset += 2;
+
+            // Copy question
+            std::memcpy(fwdPacket + fwdOffset, questions[i].data(), questions[i].size());
+            fwdOffset += questions[i].size();
+
+            uint16_t qtype_net = htons(qtypes[i]);
+            std::memcpy(fwdPacket + fwdOffset, &qtype_net, 2);
+            fwdOffset += 2;
+
+            uint16_t qclass_net = htons(qclasses[i]);
+            std::memcpy(fwdPacket + fwdOffset, &qclass_net, 2);
+            fwdOffset += 2;
+
+            // Send to resolver
+            sendto(forwardSocket, fwdPacket, fwdOffset, 0,
+                   reinterpret_cast<struct sockaddr *>(&resolver), sizeof(resolver));
+
+            // Receive response from resolver
+            unsigned char fwdResp[512];
+            socklen_t rlen = sizeof(resolver);
+            int rbytes = recvfrom(forwardSocket, fwdResp, sizeof(fwdResp), 0,
+                                  reinterpret_cast<struct sockaddr *>(&resolver), &rlen);
+            if (rbytes > 0)
+            {
+                // Extract answer section (after question)
+                int a_offset = 12;
+                // skip question in resolver response
+                parse_qname(fwdResp, a_offset);
+                a_offset += 4; // qtype + qclass
+                // append everything else (answers)
+                std::vector<unsigned char> ans(fwdResp + a_offset, fwdResp + rbytes);
+                answers.push_back(ans);
             }
+        }
+        unsigned char response[512];
+        int offset = 0;
 
-            label -> push_back(0);
-            index += 5;
+        //---Header---
+        uint16_t packet_id = htons(req_id);
+        std::memcpy(response + offset, &packet_id, 2);
+        offset += 2;
 
-            response.labels.push_back(*label);
+        // Flags: 0x8180 = std response
+        std::memcpy(response + offset, &resp_flags, 2);
+        offset += 2;
+
+        // QDCOUNT
+        uint16_t qdcount_net = htons(qdcount);
+        std::memcpy(response + offset, &qdcount_net, 2);
+        offset += 2;
+
+        // ANCOUNT = 1
+        uint16_t ancount = htons(answers.size());
+        std::memcpy(response + offset, &ancount, 2);
+        offset += 2;
+
+        // NSCOUNT = 0
+        uint16_t nscount = htons(0);
+        std::memcpy(response + offset, &nscount, 2);
+        offset += 2;
+
+        // ARCOUNT = 0
+        uint16_t arcount = htons(0);
+        std::memcpy(response + offset, &arcount, 2);
+        offset += 2;
+
+        //---Question Section---
+
+        for (int i = 0; i < qdcount; i++)
+        {
+            std::memcpy(response + offset, questions[i].data(), questions[i].size());
+            offset += questions[i].size();
+
+            uint16_t qtype_net = htons(qtypes[i]);
+            std::memcpy(response + offset, &qtype_net, 2);
+            offset += 2;
+
+            uint16_t qclass_net = htons(qclasses[i]);
+            std::memcpy(response + offset, &qclass_net, 2);
+            offset += 2;
         }
 
-        // Forward message to resolver if possible
-        int question_index{0};
-        while(!resolver_ip.empty() && question_index < question_number) {
-            query_resolver(resolver_socket, resolver_addr, response, question_index);
-            question_index++;
-        }
-
-        // Calculate response size
-        int response_size{0};
-        response_size += sizeof(response.header);
-        for(int i = 0; i < question_number; i++) {
-            response_size += sizeof(response.questions[i]);
-            response_size += sizeof(response.answers[i]);
-            response_size += 2 * response.labels[i].size();
-        }
-        
-        // Create and populate the response buffer 
-        uint8_t responseBuffer[response_size];
-        std::copy((const char*) &response.header, (const char*) &response.header + sizeof(response.header), responseBuffer);
-        size_t curr_index = sizeof(response.header);
-
-        for(int i = 0; i < question_number; i++) {
-            std::copy(response.labels[i].begin(), response.labels[i].end(), responseBuffer + curr_index);
-            curr_index += response.labels[i].size();
-            std::copy((const char*) &response.questions[i], (const char*) &response.questions[i] + sizeof(response.questions[i]), responseBuffer + curr_index);
-            curr_index += sizeof(response.questions[i]);      
-        }
-
-        for(int i = 0; i < question_number; i++) {
-            std::copy(response.labels[i].begin(), response.labels[i].end(), responseBuffer + curr_index);
-            curr_index += response.labels[i].size();   
-            std::copy((const char*) &response.answers[i], (const char*) &response.answers[i] + sizeof(response.answers[i]), responseBuffer + curr_index);
-            curr_index += sizeof(response.answers[i]);
+        //---Answer---
+        for (auto &ans : answers)
+        {
+            std::memcpy(response + offset, ans.data(), ans.size());
+            offset += ans.size();
         }
 
         // Send response
-        if (sendto(udpSocket, &responseBuffer, sizeof(responseBuffer), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), sizeof(clientAddress)) == -1) {
+        if (sendto(udpSocket, response, sizeof(response), 0, reinterpret_cast<struct sockaddr *>(&clientAddress), sizeof(clientAddress)) == -1)
+        {
             perror("Failed to send response");
         }
     }
 
     close(udpSocket);
+    close(forwardSocket);
 
     return 0;
 }
