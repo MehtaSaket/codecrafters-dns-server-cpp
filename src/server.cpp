@@ -74,12 +74,12 @@ int main() {
        response[11]=0x00;
        int offset = 12;
        string label1 = "codecrafters";
-       response[offset++]=label1.size();
+       response[offset++]=0x0c;
        for(int i=0;i<label1.size();i++){
         response[offset++]= label1[i];
        }
        string label2 = "io";
-       response[offset++]=label2.size();
+       response[offset++]=0x02;
        for(int i=0;i<label2.size();i++){
         response[offset++]=label2[i];
        }
