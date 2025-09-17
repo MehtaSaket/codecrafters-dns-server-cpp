@@ -61,19 +61,19 @@ int main() {
        unsigned char response[512];
        int offset=0;
        //Header Section
-       response[offset++]=0x04;
-       response[offset++]=0xD2;
-       response[offset++]=0x80;
-       response[offset++]=0x00;
-       response[offset++]=0x00;
-       response[offset++]=0x01;  
-       response[offset++]=0x00;
-       response[offset++]=0x01;
-       response[offset++]=0x00;
-       response[offset++]=0x00;
-       response[offset++]=0x00;
-       response[offset++]=0x00;
-       //questtion section
+       response[offset++] = 0x04; // ID high
+       response[offset++] = 0xD2; // ID low
+       response[offset++] = 0x80; // Flags high (QR=1)
+       response[offset++] = 0x00; // Flags low
+       response[offset++] = 0x00; 
+       response[offset++] = 0x01; // QDCOUNT = 1
+       response[offset++] = 0x00; 
+       response[offset++] = 0x01; // ANCOUNT = 1
+       response[offset++] = 0x00; 
+       response[offset++] = 0x00; // NSCOUNT = 0
+       response[offset++] = 0x00; 
+       response[offset++] = 0x00; // ARCOUNT = 0
+       //question section
        std::string label1 = "codecrafters";
        response[offset++]=label1.size();
        for(int i=0;i<label1.size();i++){
@@ -84,11 +84,11 @@ int main() {
        for(int i=0;i<label2.size();i++){
         response[offset++]=label2[i];
        }
-       response[offset++]=0x00;
-       response[offset++]=0x00;
-       response[offset++]=0x01;
-       response[offset++]=0x00;
-       response[offset++]=0x01;
+       response[offset++] = 0x00; // null byte terminates domain name
+       response[offset++] = 0x00; // QTYPE high
+       response[offset++] = 0x01; // QTYPE = 1 (A record)
+       response[offset++] = 0x00; // QCLASS high
+       response[offset++] = 0x01; // QCLASS = 1 (IN)
        //answer section
        response[offset++]=label1.size();
        for(int i=0;i<label1.size();i++){
@@ -99,25 +99,19 @@ int main() {
         response[offset++]=label2[i];
        }
        response[offset++]=0x00;
-
+       response[offset++]=0x01; // Type A
        response[offset++]=0x00;
-       response[offset++]=0x01;
-       response[offset++]=0x00;
-       response[offset++]=0x01;
-
+       response[offset++]=0x01; // Class IN
        response[offset++]=0x00;
        response[offset++]=0x00;
        response[offset++]=0x00;
-       response[offset++]=0x04;
-
+       response[offset++]=0x04; // TTL = 4
        response[offset++]=0x00;
-       response[offset++]=0x04;
-
+       response[offset++]=0x04; // RDLENGTH = 4
        response[offset++]=0x08;
        response[offset++]=0x08;
        response[offset++]=0x08;
-       response[offset++]=0x08;
-
+       response[offset++]=0x08; // RDATA = 8.8.8.8
        // Create an empty response
       // char response[1] = { '\0' };
 
