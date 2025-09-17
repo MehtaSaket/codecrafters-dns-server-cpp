@@ -64,12 +64,12 @@ int main() {
        unsigned short queryId =  (buffer[0]<<8)|buffer[1];
        unsigned char  qr = (buffer[2]&0x80)>>7; 
        unsigned char opcode = (buffer[2]&0x78)>>3; 
-       unsigned char rd = (buffer[2]&&0x01); 
+       unsigned char rd = (buffer[2]&0x01); 
        //Header Section
        response[offset++]=buffer[0]; //ID
        response[offset++]=buffer[1];
        response[offset++]=0x80|(opcode<<3);
-       if(rd) response[offset-1] |=0x01 //FLAG
+       if(rd) response[offset-1] |=0x01; //FLAG
        response[offset++]=0x00;
        if(opcode!=0) response[offset-1]|=0x04;
        response[offset++]=0x00; //Question Count (QDCOUNT)
