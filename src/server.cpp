@@ -18,7 +18,7 @@ int main() {
       // Uncomment this block to pass the first stage
    int udpSocket;
    struct sockaddr_in clientAddress;
-//
+//  
    udpSocket = socket(AF_INET, SOCK_DGRAM, 0);
    if (udpSocket == -1) {
        std::cerr << "Socket creation failed: " << strerror(errno) << "..." << std::endl;
@@ -58,8 +58,22 @@ int main() {
        buffer[bytesRead] = '\0';
        std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
 
+       //Header Section 
+       unsigned char response[12];
+       response[0]=0x04;
+       response[1]=0xD2;
+       response[2]=0x80;
+       response[3]=0x00;
+       response[4]=0x00;
+       response[5]=0x00;
+       response[6]=0x00;
+       response[7]=0x00;
+       response[8]=0x00;
+       response[9]=0x00;
+       response[10]=0x00;
+       response[11]=0x00;
        // Create an empty response
-       char response[1] = { '\0' };
+      // char response[1] = { '\0' };
 
        // Send response
        if (sendto(udpSocket, response, sizeof(response), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), sizeof(clientAddress)) == -1) {
