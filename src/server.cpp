@@ -60,60 +60,67 @@ int main() {
  
        unsigned char response[512];
        int offset=0;
+       //Parse query Header
+       unsigned short queryId =  (buffer[0]<<8)|buffer[1];
+       unsigned char  qr = (buffer[2]&0x80)>>7; 
+       unsigned char opcode = (buffer[2]&0x78)>>3; 
+       unsigned char rd = (buffer[2]&&0x01); 
        //Header Section
-       response[offset++]=0x04;
-       response[offset++]=0xD2;
-       response[offset++]=0x80;
+       response[offset++]=buffer[0]; //ID
+       response[offset++]=buffer[1];
+       response[offset++]=0x80|(opcode<<3);
+       if(rd) response[offset-1] |=0x01 //FLAG
        response[offset++]=0x00;
-       response[offset++]=0x00;
+       if(opcode!=0) response[offset-1]|=0x04;
+       response[offset++]=0x00; //Question Count (QDCOUNT)
        response[offset++]=0x01;  
-       response[offset++]=0x00;
+       response[offset++]=0x00; //Answer Record Count (ANCOUNT)
        response[offset++]=0x01;
+       response[offset++]=0x00; //Authority Record Count (NSCOUNT)
        response[offset++]=0x00;
+       response[offset++]=0x00; //Additional Record Count (ARCOUNT)
        response[offset++]=0x00;
-       response[offset++]=0x00;
-       response[offset++]=0x00;
-       //questtion section
+         //Questtion section
        std::string label1 = "codecrafters";
+       response[offset++]=label1.size(); //size1
+       for(int i=0;i<label1.size();i++){
+        response[offset++]= label1[i];  //name1
+       }
+       std::string label2 = "io"; //size2
+       response[offset++]=label2.size();
+       for(int i=0;i<label2.size();i++){
+        response[offset++]=label2[i];  //name2
+       }
+       response[offset++]=0x00; //null byte
+       response[offset++]=0x00; //type
+       response[offset++]=0x01;
+       response[offset++]=0x00; //class
+       response[offset++]=0x01;
+         //Answer section
        response[offset++]=label1.size();
        for(int i=0;i<label1.size();i++){
-        response[offset++]= label1[i];
+        response[offset++]= label1[i]; 
        }
-       std::string label2 = "io";
        response[offset++]=label2.size();
        for(int i=0;i<label2.size();i++){
         response[offset++]=label2[i];
        }
        response[offset++]=0x00;
-       response[offset++]=0x00;
-       response[offset++]=0x01;
-       response[offset++]=0x00;
-       response[offset++]=0x01;
-       //answer section
-       response[offset++]=label1.size();
-       for(int i=0;i<label1.size();i++){
-        response[offset++]= label1[i];
-       }
-       response[offset++]=label2.size();
-       for(int i=0;i<label2.size();i++){
-        response[offset++]=label2[i];
-       }
-       response[offset++]=0x00;
 
-       response[offset++]=0x00;
+       response[offset++]=0x00; //type
        response[offset++]=0x01;
-       response[offset++]=0x00;
+       response[offset++]=0x00; //class
        response[offset++]=0x01;
 
-       response[offset++]=0x00;
+       response[offset++]=0x00; //TTL (Time-To-Live)
        response[offset++]=0x00;
        response[offset++]=0x00;
        response[offset++]=0x04;
 
-       response[offset++]=0x00;
+       response[offset++]=0x00; //Length (RDLENGTH)
        response[offset++]=0x04;
 
-       response[offset++]=0x08;
+       response[offset++]=0x08;  //Data (RDATA) ex: 8.8.8.8 = \x08\x08\x08\x08
        response[offset++]=0x08;
        response[offset++]=0x08;
        response[offset++]=0x08;
