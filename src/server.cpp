@@ -68,7 +68,7 @@ int main() {
        response[offset++]=0x00;
        response[offset++]=0x01;  
        response[offset++]=0x00;
-       response[offset++]=0x00;
+       response[offset++]=0x01;
        response[offset++]=0x00;
        response[offset++]=0x00;
        response[offset++]=0x00;
