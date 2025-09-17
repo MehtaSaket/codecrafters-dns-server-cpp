@@ -65,7 +65,7 @@ int main() {
         unsigned char qr     = (buffer[2] & 0x80) >> 7;              // QR bit
         unsigned char opcode = (buffer[2] & 0x78) >> 3;              // OPCODE (4 bits)
         unsigned char rd     = buffer[2] & 0x01;                     // Recursion Desired
-
+        unsigned char qdcount = (buffer[4]<<8)|buffer[5];
         // ------------------------
         // Header section (12 bytes)
         // ------------------------
@@ -76,42 +76,88 @@ int main() {
         response[offset++] = 0x00; // RA=0, Z=0, RCODE=0
         if (opcode != 0) response[offset-1] |= 0x04; // RCODE=4 if not standard query
 
-        response[offset++] = 0x00; response[offset++] = 0x01; // QDCOUNT = 1
+        response[offset++] = buffer[4]; response[offset++] = buffer[5]; // QDCOUNT = 1
         response[offset++] = 0x00; response[offset++] = 0x01; // ANCOUNT = 1
         response[offset++] = 0x00; response[offset++] = 0x00; // NSCOUNT = 0
         response[offset++] = 0x00; response[offset++] = 0x00; // ARCOUNT = 0
 
         // ------------------------
-        // Question section
+        // Parse questions
         // ------------------------
-        int start = 12;
-        int end =12;
-        while(buffer[end]!=0x00){
-            end++;
+        std::vector<std::pair<int,int>> questionRanges;
+        int qoffset = 12;
+        for (int q=0; q<qdcount; q++) {
+            int start = qoffset;
+            while (buffer[qoffset] != 0x00) {
+                // handle compression pointer
+                if ((buffer[qoffset] & 0xC0) == 0xC0) {
+                    qoffset += 2;
+                    break;
+                }
+                qoffset++;
+            }
+            if (buffer[qoffset] == 0x00) qoffset++; // null terminator
+            qoffset += 4; // TYPE + CLASS
+            questionRanges.push_back({start, qoffset});
         }
-        end++; //for Null terminator for domain name
-        int len = end-start;
-        for(int i=0;i<len;i++){
-            response[offset++]=buffer[start+i];
-        }
-        response[offset++] = buffer[end++]; response[offset++] = buffer[end++]; // Type A
-        response[offset++] = buffer[end++]; response[offset++] = buffer[end++]; // Class IN
 
         // ------------------------
-        // Answer section
+        // Copy question section (uncompressed)
         // ------------------------
-        for(int i=0;i<len;i++){
-            response[offset++]=buffer[start+i];
+        for (auto& qrange : questionRanges) {
+            int start = qrange.first;
+            int end = qrange.second;
+
+            int nameEnd = start;
+            while (buffer[nameEnd] != 0x00) nameEnd++;
+            for (int i=start; i<=nameEnd; i++) response[offset++] = buffer[i];
+
+            // TYPE + CLASS
+            response[offset++] = buffer[nameEnd+1];
+            response[offset++] = buffer[nameEnd+2];
+            response[offset++] = buffer[nameEnd+3];
+            response[offset++] = buffer[nameEnd+4];
         }
-        response[offset++] = 0x00; response[offset++] = 0x01; // Type A
-        response[offset++] = 0x00; response[offset++] = 0x01; // Class IN
 
-        response[offset++] = 0x00; response[offset++] = 0x00;
-        response[offset++] = 0x00; response[offset++] = 0x04; // TTL = 4
+        // ------------------------
+        // Add answer section (A record for each question)
+        // ------------------------
+        int ancountOffset = 6; // ANCOUNT is at bytes 6-7
+        unsigned short ancount = questionRanges.size();
+        response[ancountOffset] = (ancount >> 8) & 0xFF;
+        response[ancountOffset+1] = ancount & 0xFF;
 
-        response[offset++] = 0x00; response[offset++] = 0x04; // RDLENGTH = 4
-        response[offset++] = 0x08; response[offset++] = 0x08;
-        response[offset++] = 0x08; response[offset++] = 0x08; // RDATA = 8.8.8.8
+        for (auto& qrange : questionRanges) {
+            int start = qrange.first;
+
+            int nameEnd = start;
+            while(buffer[nameEnd] != 0x00) nameEnd++;
+            for(int i=start; i<=nameEnd; i++) response[offset++] = buffer[i];
+
+            // TYPE A
+            response[offset++] = 0x00;
+            response[offset++] = 0x01;
+
+            // CLASS IN
+            response[offset++] = 0x00;
+            response[offset++] = 0x01;
+
+            // TTL (example: 60 seconds)
+            response[offset++] = 0x00;
+            response[offset++] = 0x00;
+            response[offset++] = 0x00;
+            response[offset++] = 0x3C;
+
+            // RDLENGTH = 4
+            response[offset++] = 0x00;
+            response[offset++] = 0x04;
+
+            // RDATA (IP = 8.8.8.8)
+            response[offset++] = 0x08;
+            response[offset++] = 0x08;
+            response[offset++] = 0x08;
+            response[offset++] = 0x08;
+        }
 
         // ------------------------
         // Send response
